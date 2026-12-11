@@ -139,3 +139,35 @@ describe('bare-name link resolution in a subdirectory (issue #69)', () => {
     }
   });
 });
+
+describe('resolveRef root heading insertion', () => {
+  const root = join('/tmp', 'proj');
+  const parse = (rel: string, body: string) =>
+    flattenSections(parseSections(join(root, 'lat.md', rel), body, root));
+
+  it('resolves an omitted h1 again after the section set grows', () => {
+    const sections = [
+      ...parse('alpha.md', '# Alpha\n\nFirst.\n\n## Setup\n\nSteps.\n'),
+    ];
+    const sectionIds = new Set(sections.map((s) => s.id.toLowerCase()));
+    const fileIndex = buildFileIndex(sections);
+
+    expect(
+      resolveRef('alpha#Setup', sectionIds, fileIndex).resolved.toLowerCase(),
+    ).toBe('lat.md/alpha#alpha#setup');
+
+    const more = [
+      ...sections,
+      ...parse('beta.md', '# Beta\n\nSecond.\n\n## Usage\n\nCalls.\n'),
+    ];
+    for (const s of more) sectionIds.add(s.id.toLowerCase());
+    const grownIndex = buildFileIndex(more);
+
+    expect(
+      resolveRef('beta#Usage', sectionIds, grownIndex).resolved.toLowerCase(),
+    ).toBe('lat.md/beta#beta#usage');
+    expect(
+      resolveRef('alpha#Setup', sectionIds, grownIndex).resolved.toLowerCase(),
+    ).toBe('lat.md/alpha#alpha#setup');
+  });
+});

@@ -275,19 +275,36 @@ export function resolveRef(
   return { resolved: target, ambiguous: null, suggested: null };
 }
 
+type RootHeadingIndex = { size: number; byFile: Map<string, string[]> };
+
+const rootHeadingIndexes = new WeakMap<ReadonlySet<string>, RootHeadingIndex>();
+
 /**
- * Find root (h1) headings for a file by scanning sectionIds for entries
- * that have exactly the pattern `file#heading` (no further # segments).
+ * Find root (h1) headings for a file: the ids of the exact pattern
+ * `file#heading` (no further # segments). Short-ref resolution asks this for
+ * every link, so the file-to-headings map is built once per sectionIds set
+ * and rebuilt only when the set's size changes, instead of scanning every
+ * section id per link.
  */
-function findRootHeadings(file: string, sectionIds: Set<string>): string[] {
-  const prefix = file.toLowerCase() + '#';
-  const headings: string[] = [];
-  for (const id of sectionIds) {
-    if (id.startsWith(prefix) && !id.includes('#', prefix.length)) {
-      headings.push(id.slice(prefix.length));
+function findRootHeadings(
+  file: string,
+  sectionIds: ReadonlySet<string>,
+): string[] {
+  let index = rootHeadingIndexes.get(sectionIds);
+  if (!index || index.size !== sectionIds.size) {
+    const byFile = new Map<string, string[]>();
+    for (const id of sectionIds) {
+      const hashIdx = id.indexOf('#');
+      if (hashIdx === -1 || id.includes('#', hashIdx + 1)) continue;
+      const key = id.slice(0, hashIdx);
+      const headings = byFile.get(key);
+      if (headings) headings.push(id.slice(hashIdx + 1));
+      else byFile.set(key, [id.slice(hashIdx + 1)]);
     }
+    index = { size: sectionIds.size, byFile };
+    rootHeadingIndexes.set(sectionIds, index);
   }
-  return headings;
+  return index.byFile.get(file.toLowerCase()) ?? [];
 }
 
 const MAX_DISTANCE_RATIO = 0.4;
